@@ -1,0 +1,71 @@
+name: Build Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to attach Windows binaries to (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+  push:
+    branches: [main]
+    paths:
+      - "windows/**"
+      - ".github/workflows/build-windows.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish self-contained single-file DiskLens.exe (win-x64)
+        run: |
+          dotnet publish windows/DiskLens.Windows/DiskLens.Windows.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -o dist-win
+
+      - name: Package Windows artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Copy-Item "dist-win/DiskLens.exe" "release-assets/DiskLens-1.0.0-Windows-x64.exe"
+          Compress-Archive -Path "dist-win/DiskLens.exe" -DestinationPath "release-assets/DiskLens-1.0.0-Windows-x64.zip" -Force
+          Get-ChildItem release-assets | Format-Table Name, Length
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiskLens-Windows-x64
+          path: release-assets/*
+
+      - name: Attach Windows binaries to GitHub Release (if tag exists)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.event.inputs.release_tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v1.0.0" }
+          gh release view $tag | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag `
+              "release-assets/DiskLens-1.0.0-Windows-x64.exe" `
+              "release-assets/DiskLens-1.0.0-Windows-x64.zip" `
+              --clobber
+          }

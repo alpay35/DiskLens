@@ -7,3 +7,5 @@ dist/
 *.xcodeproj
 *.xcworkspace
 DerivedData/
+windows/**/bin/
+windows/**/obj/

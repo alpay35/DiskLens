@@ -1,0 +1,327 @@
+<Window x:Class="DiskLens.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:DiskLens.Views"
+        Title="DiskLens"
+        Width="1160"
+        Height="760"
+        MinWidth="960"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="#12141C"
+        Foreground="{StaticResource TextPrimary}">
+
+    <Grid>
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#171921" Offset="0"/>
+                <GradientStop Color="#0F1117" Offset="1"/>
+            </LinearGradientBrush>
+        </Grid.Background>
+
+        <!-- ==================== HOME SCREEN ==================== -->
+        <ScrollViewer x:Name="HomePanel" VerticalScrollBarVisibility="Auto" Visibility="Visible">
+            <StackPanel MaxWidth="740" Margin="32,36,32,36" HorizontalAlignment="Center">
+                <!-- Hero -->
+                <StackPanel HorizontalAlignment="Center" Margin="0,0,0,28">
+                    <Grid Width="68" Height="68" HorizontalAlignment="Center" Margin="0,0,0,10">
+                        <Ellipse StrokeThickness="11">
+                            <Ellipse.Stroke>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#3B9EFF" Offset="0"/>
+                                    <GradientStop Color="#A855F7" Offset="0.35"/>
+                                    <GradientStop Color="#F43F5E" Offset="0.7"/>
+                                    <GradientStop Color="#F59E0B" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Ellipse.Stroke>
+                        </Ellipse>
+                        <TextBlock Text="◉" FontSize="22" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <TextBlock Text="DiskLens"
+                               FontSize="28"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Center"
+                               Foreground="{StaticResource TextPrimary}"/>
+                    <TextBlock Text="Diskinizi tarayın, katmanlı pasta grafikle derine inerek hangi klasörün ne kadar yer kapladığını anında görün."
+                               FontSize="13"
+                               Foreground="{StaticResource TextSecondary}"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               MaxWidth="460"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <!-- Error Banner -->
+                <Border x:Name="ErrorBanner"
+                        Visibility="Collapsed"
+                        Background="#28F59E0B"
+                        CornerRadius="10"
+                        Padding="14,10"
+                        Margin="0,0,0,20">
+                    <TextBlock x:Name="ErrorText" Foreground="#FCD34D" TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- Quick Actions -->
+                <TextBlock Text="Hızlı Başlangıç"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextSecondary}"
+                           Margin="0,0,0,12"/>
+
+                <Grid Margin="0,0,0,28">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- User Profile Card -->
+                    <Border Grid.Column="0"
+                            Background="{StaticResource CardBg}"
+                            BorderBrush="{StaticResource BorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Padding="16"
+                            Cursor="Hand"
+                            MouseLeftButtonUp="OnScanUserHomeClick">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="42" Height="42" CornerRadius="10" Background="#293B9EFF" Margin="0,0,12,0">
+                                <TextBlock Text="⌂" FontSize="20" Foreground="#3B9EFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Kullanıcı Klasörüm" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="UserHomePathText" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <Border Grid.Column="2" Background="#293B9EFF" CornerRadius="12" Padding="12,5" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <TextBlock Text="Tara" FontSize="12" FontWeight="SemiBold" Foreground="#3B9EFF"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Pick Folder Card -->
+                    <Border Grid.Column="2"
+                            Background="{StaticResource CardBg}"
+                            BorderBrush="{StaticResource BorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Padding="16"
+                            Cursor="Hand"
+                            MouseLeftButtonUp="OnPickFolderClick">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="42" Height="42" CornerRadius="10" Background="#2922C55E" Margin="0,0,12,0">
+                                <TextBlock Text="+" FontSize="22" FontWeight="Bold" Foreground="#22C55E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Özel Klasör Seç" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock Text="İstediğiniz herhangi bir klasörü analiz edin" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <Border Grid.Column="2" Background="#2922C55E" CornerRadius="12" Padding="12,5" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <TextBlock Text="Seç..." FontSize="12" FontWeight="SemiBold" Foreground="#22C55E"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Mounted Drives -->
+                <DockPanel Margin="0,0,0,12">
+                    <TextBlock Text="Bağlı Diskler" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                    <Button Content="↻ Yenile" Style="{StaticResource FlatButton}" HorizontalAlignment="Right" Click="OnRefreshDrivesClick"/>
+                </DockPanel>
+
+                <StackPanel x:Name="DrivesContainer"/>
+
+                <!-- Tip -->
+                <Border Background="#0CFFFFFF" CornerRadius="10" Padding="14,10" Margin="0,20,0,0">
+                    <TextBlock Text="İpucu: C:\ gibi sistem sürücülerini tararken korunan Windows klasörlerinin de eksiksiz taranması için uygulamayı Yönetici olarak çalıştırabilirsiniz."
+                               FontSize="11.5"
+                               Foreground="{StaticResource TextSecondary}"
+                               TextWrapping="Wrap"/>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ==================== SCANNING SCREEN ==================== -->
+        <Grid x:Name="ScanningPanel" Visibility="Collapsed">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="540">
+                <Grid Width="108" Height="108" HorizontalAlignment="Center" Margin="0,0,0,22">
+                    <Ellipse Stroke="#16FFFFFF" StrokeThickness="9"/>
+                    <Path StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Data="M 54,5 A 49,49 0 1 1 8,70"
+                          RenderTransformOrigin="0.5,0.5">
+                        <Path.Stroke>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#3B9EFF" Offset="0"/>
+                                <GradientStop Color="#A855F7" Offset="0.5"/>
+                                <GradientStop Color="#F43F5E" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Path.Stroke>
+                        <Path.RenderTransform>
+                            <RotateTransform x:Name="SpinnerRotate" Angle="0"/>
+                        </Path.RenderTransform>
+                    </Path>
+                    <TextBlock Text="⌕" FontSize="28" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+
+                <TextBlock x:Name="ScanningTargetText"
+                           Text="Taranıyor..."
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"/>
+
+                <TextBlock x:Name="ScanningBytesText"
+                           Text="0 B"
+                           FontSize="28"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource AccentBrush}"
+                           HorizontalAlignment="Center"
+                           Margin="0,6,0,18"/>
+
+                <Border Background="#10FFFFFF" CornerRadius="12" Padding="24,12" HorizontalAlignment="Center" Margin="0,0,0,16">
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel Margin="0,0,24,0" HorizontalAlignment="Center">
+                            <TextBlock x:Name="ScanningFoldersText" Text="0" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Klasör" FontSize="11" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Width="1" Background="#25FFFFFF" Margin="0,2"/>
+                        <StackPanel Margin="24,0,0,0" HorizontalAlignment="Center">
+                            <TextBlock x:Name="ScanningFilesText" Text="0" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Dosya" FontSize="11" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="ScanningPathText"
+                           Text=""
+                           FontFamily="Consolas"
+                           FontSize="11"
+                           Foreground="{StaticResource TextMuted}"
+                           TextTrimming="CharacterEllipsis"
+                           HorizontalAlignment="Center"
+                           MaxWidth="520"
+                           Margin="0,0,0,20"/>
+
+                <Button Content="Taramayı İptal Et"
+                        Style="{StaticResource FlatButton}"
+                        Padding="20,8"
+                        HorizontalAlignment="Center"
+                        Click="OnCancelScanClick"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ==================== RESULTS EXPLORER ==================== -->
+        <Grid x:Name="ResultsPanel" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Top Toolbar -->
+            <Border Grid.Row="0" Background="#44000000" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14,9">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,10,0">
+                        <Button Content="⌂" ToolTip="Ana Ekrana Dön" Style="{StaticResource FlatButton}" Width="30" Height="28" Padding="0" Margin="0,0,6,0" Click="OnGoHomeClick"/>
+                        <Button x:Name="StepUpButton" Content="←" ToolTip="Üst Klasöre Çık" Style="{StaticResource FlatButton}" Width="30" Height="28" Padding="0" Click="OnStepUpClick"/>
+                    </StackPanel>
+
+                    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+                        <StackPanel x:Name="BreadcrumbPanel" Orientation="Horizontal"/>
+                    </ScrollViewer>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0,0,0">
+                        <Button Content="Explorer'da Aç" Style="{StaticResource FlatButton}" Margin="0,0,6,0" Click="OnRevealCurrentClick"/>
+                        <Button Content="↻" ToolTip="Yeniden Tara" Style="{StaticResource FlatButton}" Width="30" Height="28" Padding="0" Margin="0,0,6,0" Click="OnRescanClick"/>
+                        <Button Content="+ Klasör Seç" Style="{StaticResource AccentButton}" Padding="12,6" Click="OnPickFolderButtonClick"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Split: Sunburst + Sidebar -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="350"/>
+                </Grid.ColumnDefinitions>
+
+                <views:SunburstControl x:Name="Sunburst" Grid.Column="0" Margin="20"/>
+
+                <Border Grid.Column="1" Background="#30000000" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1,0,0,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Sidebar Header + Search -->
+                        <Border Grid.Row="0" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock x:Name="SidebarTitleText" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="SidebarSizeText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" Margin="8,0,0,0"/>
+                                </DockPanel>
+
+                                <Border Background="#14FFFFFF" CornerRadius="8" Padding="8,5">
+                                    <Grid>
+                                        <TextBox x:Name="SearchBox"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 Foreground="{StaticResource TextPrimary}"
+                                                 CaretBrush="White"
+                                                 FontSize="12.5"
+                                                 TextChanged="OnSearchTextChanged"/>
+                                        <TextBlock x:Name="SearchPlaceholder"
+                                                   Text="Klasör veya dosya ara..."
+                                                   Foreground="{StaticResource TextMuted}"
+                                                   FontSize="12.5"
+                                                   IsHitTestVisible="False"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Children List -->
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="SidebarListPanel" Margin="8"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Status Bar -->
+            <Border Grid.Row="2" Background="#55000000" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="14,7">
+                <DockPanel>
+                    <TextBlock x:Name="StatusPathText"
+                               FontFamily="Consolas"
+                               FontSize="11.5"
+                               Foreground="{StaticResource TextSecondary}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StatusSummaryText"
+                               FontSize="11.5"
+                               Foreground="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Right"
+                               Margin="16,0,0,0"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
