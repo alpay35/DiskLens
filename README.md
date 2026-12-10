@@ -3,8 +3,22 @@
 macOS için hızlı, modern ve tamamen native (**Swift / SwiftUI**) disk kullanım analizcisi. Diskinizi çok çekirdekli olarak tarar ve klasör boyutlarını **etkileşimli katmanlı pasta grafik (Sunburst)** ile görselleştirerek derine inmenizi sağlar.
 
 ![macOS](https://img.shields.io/badge/macOS-14.0%2B-blue?logo=apple)
+![Architecture](https://img.shields.io/badge/Arch-Apple%20Silicon%20%2B%20Intel-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-5.10%2B-orange?logo=swift)
 ![License](https://img.shields.io/badge/License-MIT-green)
+
+## İndir ve Kullan (Hazır Paket)
+
+Derleme yapmadan doğrudan kullanmak için **[Releases](https://github.com/alpay35/DiskLens/releases/latest)** sayfasından hazır paketi indirebilirsiniz (**Apple Silicon & Intel Universal**):
+
+1. `DiskLens-1.0.0-macOS-universal.dmg` dosyasını indirin ve açın.
+2. `DiskLens.app` uygulamasını **Applications** klasörüne sürükleyin.
+3. **İlk açılış notu (macOS Gatekeeper):** Uygulama açık kaynak olarak Apple Developer ID ile noter onayı (notarization) olmadan paketlendiği için ilk açılışta macOS uyarı verirse:
+   - `DiskLens.app` üzerine **sağ tıklayıp → Aç (Open)** deyin, veya
+   - Terminal'de tek seferlik şu komutu çalıştırın:
+     ```bash
+     xattr -cr /Applications/DiskLens.app
+     ```
 
 ## Özellikler
 
