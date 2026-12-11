@@ -62,6 +62,52 @@
                     <TextBlock x:Name="ErrorText" Foreground="#FCD34D" TextWrapping="Wrap"/>
                 </Border>
 
+                <!-- Last Scan Card -->
+                <StackPanel x:Name="LastScanSection" Visibility="Collapsed" Margin="0,0,0,24">
+                    <TextBlock Text="Son Tarama"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextSecondary}"
+                               Margin="0,0,0,10"/>
+
+                    <Border Background="{StaticResource CardBg}"
+                            BorderBrush="#66A855F7"
+                            BorderThickness="1.2"
+                            CornerRadius="14"
+                            Padding="16"
+                            Cursor="Hand"
+                            MouseLeftButtonUp="OnResumeLastScanCardClick">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Width="44" Height="44" CornerRadius="10" Background="#2EA855F7" Margin="0,0,14,0">
+                                <TextBlock Text="↺" FontSize="20" FontWeight="Bold" Foreground="#C084FC" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="LastScanNameText" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Border Background="#293B9EFF" CornerRadius="10" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LastScanSizeText" FontSize="11.5" FontWeight="Bold" Foreground="#3B9EFF"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="LastScanPathText" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <TextBlock x:Name="LastScanMetaText" FontSize="10.5" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <Button Content="Devam Et" Style="{StaticResource AccentButton}" Padding="14,7" Margin="0,0,6,0" Click="OnResumeLastScanClick"/>
+                                <Button Content="↻" ToolTip="Yeniden Tara" Style="{StaticResource FlatButton}" Width="30" Height="28" Padding="0" Margin="0,0,6,0" Click="OnRescanLastScanClick"/>
+                                <Button Content="✕" ToolTip="Son Taramayı Temizle" Style="{StaticResource FlatButton}" Width="28" Height="28" Padding="0" Click="OnClearLastScanClick"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
                 <!-- Quick Actions -->
                 <TextBlock Text="Hızlı Başlangıç"
                            FontSize="15"

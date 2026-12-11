@@ -34,6 +34,7 @@ final class DiskLensViewModel: ObservableObject {
     @Published var scanProgress = ScanProgress()
     @Published var scanRoot: DiskNode?
     @Published var currentRoot: DiskNode?
+    @Published var lastScanDate: Date?
     @Published var slices: [SunburstSlice] = []
     @Published var hoveredNode: DiskNode?
     @Published var isHoveringCenter: Bool = false
@@ -47,6 +48,23 @@ final class DiskLensViewModel: ObservableObject {
 
     init() {
         refreshVolumes()
+        loadCachedScanOnStartup()
+    }
+
+    private func loadCachedScanOnStartup() {
+        Task { [weak self] in
+            let loaded = await Task.detached(priority: .utility) {
+                ScanCache.load()
+            }.value
+
+            guard let self, let loaded else { return }
+            // Do not overwrite if user already started or completed a scan
+            guard self.scanRoot == nil else { return }
+            self.scanRoot = loaded.root
+            self.currentRoot = loaded.root
+            self.lastScanDate = loaded.scannedAt
+            self.scanProgress.skippedItems = loaded.skippedItems
+        }
     }
 
     func refreshVolumes() {
@@ -87,9 +105,16 @@ final class DiskLensViewModel: ObservableObject {
                     }
                 }
                 guard !Task.isCancelled else { return }
+                let now = Date()
                 strongSelf.scanRoot = root
+                strongSelf.lastScanDate = now
                 strongSelf.setCurrentRoot(root)
                 strongSelf.state = .results
+
+                let skipped = strongSelf.scanProgress.skippedItems
+                Task.detached(priority: .utility) {
+                    ScanCache.save(root: root, scannedAt: now, skippedItems: skipped)
+                }
             } catch is CancellationError {
                 strongSelf.state = .home
             } catch {
@@ -107,16 +132,36 @@ final class DiskLensViewModel: ObservableObject {
         }
     }
 
+    /// Returns to the Home screen WITHOUT discarding the last scan results.
     func goHome() {
         cancelScan()
+        hoveredNode = nil
+        isHoveringCenter = false
+        refreshVolumes()
+        state = .home
+    }
+
+    /// Reopens the last scan in the interactive explorer right where the user left off.
+    func resumeLastScan() {
+        guard let target = currentRoot ?? scanRoot else { return }
+        if slices.isEmpty || currentRoot?.id != target.id {
+            setCurrentRoot(target)
+        }
+        state = .results
+    }
+
+    /// Explicitly removes the saved last scan from memory and disk cache.
+    func clearLastScan() {
         scanRoot = nil
         currentRoot = nil
+        lastScanDate = nil
         slices = []
         hoveredNode = nil
         isHoveringCenter = false
         searchText = ""
-        refreshVolumes()
-        state = .home
+        Task.detached(priority: .utility) {
+            ScanCache.clear()
+        }
     }
 
     func rescanCurrent() {

@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _scanCts;
     private DiskNode? _scanRoot;
     private DiskNode? _currentRoot;
+    private DateTime? _lastScanDate;
     private int _lastSkippedCount;
     private readonly Dictionary<Guid, Border> _sidebarRowMap = new();
     private Guid? _highlightedRowId;
@@ -35,6 +36,35 @@ public partial class MainWindow : Window
 
         SetupSpinnerAnimation();
         RefreshDrives();
+        LoadCachedScanAsync();
+    }
+
+    private async void LoadCachedScanAsync()
+    {
+        var loaded = await Task.Run(ScanCache.Load);
+        if (loaded == null || _scanRoot != null) return;
+
+        _scanRoot = loaded.Root;
+        _currentRoot = loaded.Root;
+        _lastScanDate = loaded.ScannedAt;
+        _lastSkippedCount = loaded.SkippedItems;
+        UpdateLastScanCard();
+    }
+
+    private void UpdateLastScanCard()
+    {
+        if (_scanRoot == null)
+        {
+            LastScanSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        LastScanNameText.Text = _scanRoot.Name;
+        LastScanSizeText.Text = DiskNode.FormatBytes(_scanRoot.Size);
+        LastScanPathText.Text = _scanRoot.FullPath;
+        string datePart = _lastScanDate.HasValue ? $" • {_lastScanDate.Value:g}" : string.Empty;
+        LastScanMetaText.Text = $"{_scanRoot.ItemCount:N0} öğe{datePart}";
+        LastScanSection.Visibility = Visibility.Visible;
     }
 
     private void SetupSpinnerAnimation()
@@ -228,9 +258,15 @@ public partial class MainWindow : Window
             var root = await _scanner.ScanAsync(path, progress, token, excludeCloud);
             if (token.IsCancellationRequested) return;
 
+            var now = DateTime.Now;
             _scanRoot = root;
+            _lastScanDate = now;
             SetCurrentRoot(root);
+            UpdateLastScanCard();
             ShowScreen("results");
+
+            int skippedSnapshot = _lastSkippedCount;
+            _ = Task.Run(() => ScanCache.Save(root, now, skippedSnapshot));
         }
         catch (OperationCanceledException)
         {
@@ -571,11 +607,37 @@ public partial class MainWindow : Window
     private void OnGoHomeClick(object sender, RoutedEventArgs e)
     {
         CancelScan();
+        RefreshDrives();
+        UpdateLastScanCard();
+        ShowScreen("home");
+    }
+
+    private void ResumeLastScan()
+    {
+        var target = _currentRoot ?? _scanRoot;
+        if (target == null) return;
+        SetCurrentRoot(target);
+        ShowScreen("results");
+    }
+
+    private void OnResumeLastScanClick(object sender, RoutedEventArgs e) => ResumeLastScan();
+    private void OnResumeLastScanCardClick(object sender, MouseButtonEventArgs e) => ResumeLastScan();
+
+    private void OnRescanLastScanClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_scanRoot != null) StartScan(_scanRoot.FullPath);
+    }
+
+    private void OnClearLastScanClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
         _scanRoot = null;
         _currentRoot = null;
+        _lastScanDate = null;
         Sunburst.RootNode = null;
-        RefreshDrives();
-        ShowScreen("home");
+        UpdateLastScanCard();
+        _ = Task.Run(ScanCache.Clear);
     }
 
     private void OnStepUpClick(object sender, RoutedEventArgs e) => StepUp();

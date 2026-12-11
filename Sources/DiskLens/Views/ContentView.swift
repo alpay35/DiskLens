@@ -19,9 +19,13 @@ struct ContentView: View {
             case .home:
                 HomeView(
                     volumes: viewModel.volumes,
+                    lastScanRoot: viewModel.scanRoot,
+                    lastScanDate: viewModel.lastScanDate,
                     errorMessage: viewModel.errorMessage,
                     hoveredCardID: $viewModel.hoveredCardID,
                     excludeCloudStorage: $viewModel.excludeCloudStorage,
+                    onResumeLastScan: { viewModel.resumeLastScan() },
+                    onClearLastScan: { viewModel.clearLastScan() },
                     onScanURL: { viewModel.startScan(at: $0) },
                     onPickFolder: { viewModel.pickFolderAndScan() },
                     onRefreshVolumes: { viewModel.refreshVolumes() }

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional GitHub Release tag to attach Windows binaries to (e.g. v1.0.1)"
+        description: "Optional GitHub Release tag to attach Windows binaries to (e.g. v1.0.2)"
         required: false
-        default: "v1.0.1"
+        default: "v1.0.2"
   push:
     branches: [main]
     paths:
@@ -45,8 +45,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
-          Copy-Item "dist-win/DiskLens.exe" "release-assets/DiskLens-1.0.1-Windows-x64.exe"
-          Compress-Archive -Path "dist-win/DiskLens.exe" -DestinationPath "release-assets/DiskLens-1.0.1-Windows-x64.zip" -Force
+          Copy-Item "dist-win/DiskLens.exe" "release-assets/DiskLens-1.0.2-Windows-x64.exe"
+          Compress-Archive -Path "dist-win/DiskLens.exe" -DestinationPath "release-assets/DiskLens-1.0.2-Windows-x64.zip" -Force
           Get-ChildItem release-assets | Format-Table Name, Length
 
       - name: Upload build artifacts
@@ -61,11 +61,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.event.inputs.release_tag }}"
-          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v1.0.1" }
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v1.0.2" }
           gh release view $tag | Out-Null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag `
-              "release-assets/DiskLens-1.0.1-Windows-x64.exe" `
-              "release-assets/DiskLens-1.0.1-Windows-x64.zip" `
+              "release-assets/DiskLens-1.0.2-Windows-x64.exe" `
+              "release-assets/DiskLens-1.0.2-Windows-x64.zip" `
               --clobber
           }

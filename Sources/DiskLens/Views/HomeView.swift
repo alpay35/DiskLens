@@ -2,9 +2,13 @@ import SwiftUI
 
 struct HomeView: View {
     let volumes: [VolumeInfo]
+    let lastScanRoot: DiskNode?
+    let lastScanDate: Date?
     let errorMessage: String?
     @Binding var hoveredCardID: String?
     @Binding var excludeCloudStorage: Bool
+    let onResumeLastScan: () -> Void
+    let onClearLastScan: () -> Void
     let onScanURL: (URL) -> Void
     let onPickFolder: () -> Void
     let onRefreshVolumes: () -> Void
@@ -61,6 +65,27 @@ struct HomeView: View {
                     }
                     .padding(12)
                     .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                // Last Scan Card (persisted in-memory & across restarts)
+                if let lastScanRoot {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Son Tarama")
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+
+                        LastScanCard(
+                            root: lastScanRoot,
+                            scannedAt: lastScanDate,
+                            isHovered: hoveredCardID == "last-scan",
+                            onResume: onResumeLastScan,
+                            onRescan: { onScanURL(lastScanRoot.url) },
+                            onClear: onClearLastScan
+                        )
+                        .onHover { hovering in
+                            hoveredCardID = hovering ? "last-scan" : (hoveredCardID == "last-scan" ? nil : hoveredCardID)
+                        }
+                    }
                 }
 
                 // Quick Actions
@@ -167,6 +192,121 @@ struct HomeView: View {
             .padding(32)
             .frame(maxWidth: 740)
             .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+private struct LastScanCard: View {
+    let root: DiskNode
+    let scannedAt: Date?
+    let isHovered: Bool
+    let onResume: () -> Void
+    let onRescan: () -> Void
+    let onClear: () -> Void
+
+    private var formattedDate: String {
+        guard let scannedAt else { return "" }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: scannedAt)
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(hue: 0.74, saturation: 0.75, brightness: 0.92).opacity(0.20))
+                    .frame(width: 46, height: 46)
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color(hue: 0.74, saturation: 0.78, brightness: 0.96))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(root.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    Text(DiskNode.formatBytes(root.size))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.22), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                }
+
+                Text(root.url.path)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                HStack(spacing: 8) {
+                    Text("\(root.itemCount) öğe")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    if !formattedDate.isEmpty {
+                        Text("•")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                        Text(formattedDate)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+
+            Spacer()
+
+            HStack(spacing: 8) {
+                Button(action: onResume) {
+                    Label("Devam Et", systemImage: "chart.pie.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(Color.accentColor, in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onRescan) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                        .background(.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Yeniden Tara")
+
+                Button(action: onClear) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                        .background(.white.opacity(0.06), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Son Taramayı Temizle")
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(.white.opacity(isHovered ? 0.09 : 0.06))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(
+                            Color(hue: 0.74, saturation: 0.75, brightness: 0.92).opacity(isHovered ? 0.55 : 0.28),
+                            lineWidth: 1.2
+                        )
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onResume()
         }
     }
 }
