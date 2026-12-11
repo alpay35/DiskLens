@@ -6,6 +6,19 @@ namespace DiskLens.Scanner;
 
 public sealed class DiskScanner
 {
+    // Windows cloud placeholder flags (OneDrive Files On-Demand, iCloud, Dropbox Smart Sync)
+    private const int FileAttributeRecallOnOpen = 0x00040000;
+    private const int FileAttributeRecallOnDataAccess = 0x00400000;
+
+    private static readonly string[] CloudFolderNames =
+    {
+        "OneDrive",
+        "Google Drive",
+        "Dropbox",
+        "iCloudDrive",
+        "Box"
+    };
+
     private static readonly EnumerationOptions SafeEnumOptions = new()
     {
         IgnoreInaccessible = true,
@@ -17,17 +30,48 @@ public sealed class DiskScanner
     public async Task<DiskNode> ScanAsync(
         string rootPath,
         IProgress<ScanProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool excludeCloudStorage = true)
     {
-        return await Task.Run(() => ScanInternal(rootPath, progress, cancellationToken), cancellationToken);
+        return await Task.Run(() => ScanInternal(rootPath, progress, cancellationToken, excludeCloudStorage), cancellationToken);
+    }
+
+    private static bool IsCloudOnlyPlaceholder(FileAttributes attrs)
+    {
+        int raw = (int)attrs;
+        return (attrs & FileAttributes.Offline) != 0
+            || (raw & FileAttributeRecallOnDataAccess) != 0
+            || (raw & FileAttributeRecallOnOpen) != 0;
+    }
+
+    private static bool IsUserCloudFolder(string fullPath, string userProfilePath)
+    {
+        if (string.IsNullOrEmpty(userProfilePath)) return false;
+        var parent = Path.GetDirectoryName(fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (!string.Equals(parent, userProfilePath, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var name = Path.GetFileName(fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        foreach (var cloudName in CloudFolderNames)
+        {
+            if (name.Equals(cloudName, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(cloudName + " -", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static DiskNode ScanInternal(
         string rootPath,
         IProgress<ScanProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool excludeCloudStorage)
     {
         var fullRoot = Path.GetFullPath(rootPath);
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var rootNode = new DiskNode(fullRoot, null, isDirectory: true, size: 0, itemCount: 0);
 
         int scannedFiles = 0;
@@ -73,15 +117,19 @@ public sealed class DiskScanner
 
                     if ((attrs & FileAttributes.Directory) != 0)
                     {
+                        if (excludeCloudStorage && IsUserCloudFolder(entry, userProfile))
+                        {
+                            Interlocked.Increment(ref skippedItems);
+                            continue;
+                        }
                         topDirs.Add(entry);
                     }
                     else
                     {
-                        var fi = new FileInfo(entry);
-                        long len = fi.Length;
+                        long len = IsCloudOnlyPlaceholder(attrs) ? 0 : new FileInfo(entry).Length;
                         Interlocked.Increment(ref scannedFiles);
                         Interlocked.Add(ref totalBytes, len);
-                        topFiles.Add(new DiskNode(entry, fi.Name, isDirectory: false, size: len, itemCount: 1, parent: rootNode));
+                        topFiles.Add(new DiskNode(entry, Path.GetFileName(entry), isDirectory: false, size: len, itemCount: 1, parent: rootNode));
                     }
                 }
                 catch
@@ -104,7 +152,7 @@ public sealed class DiskScanner
 
         Parallel.ForEach(topDirs, parallelOptions, dirPath =>
         {
-            var dirNode = ScanDirectorySync(dirPath, ct, ref scannedFiles, ref scannedFolders, ref totalBytes, ref skippedItems, MaybeReport);
+            var dirNode = ScanDirectorySync(dirPath, userProfile, excludeCloudStorage, ct, ref scannedFiles, ref scannedFolders, ref totalBytes, ref skippedItems, MaybeReport);
             dirNode.Parent = rootNode;
             scannedTopDirs.Add(dirNode);
         });
@@ -133,6 +181,8 @@ public sealed class DiskScanner
 
     private static DiskNode ScanDirectorySync(
         string dirPath,
+        string userProfile,
+        bool excludeCloudStorage,
         CancellationToken ct,
         ref int scannedFiles,
         ref int scannedFolders,
@@ -170,20 +220,25 @@ public sealed class DiskScanner
 
                 if ((attrs & FileAttributes.Directory) != 0)
                 {
-                    var childDir = ScanDirectorySync(entry, ct, ref scannedFiles, ref scannedFolders, ref totalBytes, ref skippedItems, maybeReport);
+                    if (excludeCloudStorage && IsUserCloudFolder(entry, userProfile))
+                    {
+                        Interlocked.Increment(ref skippedItems);
+                        continue;
+                    }
+
+                    var childDir = ScanDirectorySync(entry, userProfile, excludeCloudStorage, ct, ref scannedFiles, ref scannedFolders, ref totalBytes, ref skippedItems, maybeReport);
                     dirSize += childDir.Size;
                     dirItems += childDir.ItemCount;
                     children.Add(childDir);
                 }
                 else
                 {
-                    var fi = new FileInfo(entry);
-                    long len = fi.Length;
+                    long len = IsCloudOnlyPlaceholder(attrs) ? 0 : new FileInfo(entry).Length;
                     Interlocked.Increment(ref scannedFiles);
                     Interlocked.Add(ref totalBytes, len);
                     dirSize += len;
                     dirItems += 1;
-                    children.Add(new DiskNode(entry, fi.Name, isDirectory: false, size: len, itemCount: 1));
+                    children.Add(new DiskNode(entry, Path.GetFileName(entry), isDirectory: false, size: len, itemCount: 1));
                 }
             }
             catch

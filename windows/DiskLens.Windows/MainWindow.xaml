@@ -141,6 +141,15 @@
 
                 <StackPanel x:Name="DrivesContainer"/>
 
+                <!-- Cloud exclusion toggle -->
+                <Border Background="#10FFFFFF" CornerRadius="10" Padding="14,10" Margin="0,16,0,0">
+                    <CheckBox x:Name="ExcludeCloudCheckBox"
+                              IsChecked="True"
+                              Foreground="{StaticResource TextPrimary}"
+                              FontSize="12.5"
+                              Content="Bulut klasörlerini hariç tut (OneDrive, Google Drive, Dropbox, iCloud — Önerilen)"/>
+                </Border>
+
                 <!-- Tip -->
                 <Border Background="#0CFFFFFF" CornerRadius="10" Padding="14,10" Margin="0,20,0,0">
                     <TextBlock Text="İpucu: C:\ gibi sistem sürücülerini tararken korunan Windows klasörlerinin de eksiksiz taranması için uygulamayı Yönetici olarak çalıştırabilirsiniz."

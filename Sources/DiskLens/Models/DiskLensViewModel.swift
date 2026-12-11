@@ -39,6 +39,7 @@ final class DiskLensViewModel: ObservableObject {
     @Published var isHoveringCenter: Bool = false
     @Published var searchText: String = ""
     @Published var hoveredCardID: String?
+    @Published var excludeCloudStorage: Bool = true
     @Published var errorMessage: String?
 
     private var scanTask: Task<Void, Never>?
@@ -73,10 +74,14 @@ final class DiskLensViewModel: ObservableObject {
         state = .scanning(targetURL: url)
 
         let scanner = self.scanner
+        let excludeCloud = self.excludeCloudStorage
         scanTask = Task { [weak self] in
             guard let strongSelf = self else { return }
             do {
-                let root = try await scanner.scan(rootURL: url) { progress in
+                let root = try await scanner.scan(
+                    rootURL: url,
+                    excludeCloudStorage: excludeCloud
+                ) { [weak strongSelf] progress in
                     Task { @MainActor [weak strongSelf] in
                         strongSelf?.scanProgress = progress
                     }

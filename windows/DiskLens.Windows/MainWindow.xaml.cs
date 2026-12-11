@@ -224,7 +224,8 @@ public partial class MainWindow : Window
 
         try
         {
-            var root = await _scanner.ScanAsync(path, progress, token);
+            bool excludeCloud = ExcludeCloudCheckBox.IsChecked == true;
+            var root = await _scanner.ScanAsync(path, progress, token, excludeCloud);
             if (token.IsCancellationRequested) return;
 
             _scanRoot = root;

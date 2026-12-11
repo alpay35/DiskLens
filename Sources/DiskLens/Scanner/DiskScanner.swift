@@ -1,11 +1,13 @@
 import Foundation
 
-/// High-performance concurrent disk scanner tailored for macOS (APFS-aware).
+/// High-performance concurrent disk scanner tailored for macOS (APFS & FileProvider-aware).
 final class DiskScanner: @unchecked Sendable {
     private static let resourceKeys: Set<URLResourceKey> = [
         .isDirectoryKey,
         .isSymbolicLinkKey,
         .isRegularFileKey,
+        .isUbiquitousItemKey,
+        .volumeIdentifierKey,
         .totalFileAllocatedSizeKey,
         .fileAllocatedSizeKey,
         .fileSizeKey
@@ -24,6 +26,13 @@ final class DiskScanner: @unchecked Sendable {
         "/System/Volumes/iSCPreboot",
         "/System/Volumes/Hardware",
         "/private/var/vm"
+    ]
+
+    /// Path suffixes for macOS cloud storage / FileProvider roots.
+    private static let cloudPathSuffixes: [String] = [
+        "/Library/CloudStorage",
+        "/Library/Mobile Documents",
+        "/Library/Application Support/CloudDocs"
     ]
 
     private final class ProgressTracker: @unchecked Sendable {
@@ -89,10 +98,16 @@ final class DiskScanner: @unchecked Sendable {
     /// Scans the directory at `rootURL` concurrently and returns the root `DiskNode`.
     func scan(
         rootURL: URL,
+        excludeCloudStorage: Bool = true,
         onProgress: @escaping @Sendable (ScanProgress) -> Void
     ) async throws -> DiskNode {
         let standardizedRoot = rootURL.standardizedFileURL
         let isScanningSystemRoot = (standardizedRoot.path == "/")
+        let rootVolumeID = try? standardizedRoot.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier as? NSObject
+        // Only exclude cloud storage folders if the user did not explicitly pick a folder inside them
+        let rootInsideCloud = Self.cloudPathSuffixes.contains(where: { standardizedRoot.path.contains($0) })
+        let shouldExcludeCloud = excludeCloudStorage && !rootInsideCloud
+
         let tracker = ProgressTracker(onProgress: onProgress)
 
         let rootName = isScanningSystemRoot
@@ -118,12 +133,23 @@ final class DiskScanner: @unchecked Sendable {
                 continue
             }
 
+            if shouldExcludeCloud && Self.isCloudRootPath(entryURL.path) {
+                tracker.recordSkipped()
+                continue
+            }
+
             guard let values = try? entryURL.resourceValues(forKeys: Self.resourceKeys) else {
                 tracker.recordSkipped()
                 continue
             }
 
             if values.isSymbolicLink == true {
+                continue
+            }
+
+            if let rootVol = rootVolumeID,
+               let entryVol = values.volumeIdentifier as? NSObject,
+               !entryVol.isEqual(rootVol) {
                 continue
             }
 
@@ -156,6 +182,8 @@ final class DiskScanner: @unchecked Sendable {
                     try self.scanDirectorySync(
                         url: nextDir,
                         isSystemRootScan: isScanningSystemRoot,
+                        rootVolumeID: rootVolumeID,
+                        excludeCloud: shouldExcludeCloud,
                         tracker: tracker
                     )
                 }
@@ -168,6 +196,8 @@ final class DiskScanner: @unchecked Sendable {
                         try self.scanDirectorySync(
                             url: nextDir,
                             isSystemRootScan: isScanningSystemRoot,
+                            rootVolumeID: rootVolumeID,
+                            excludeCloud: shouldExcludeCloud,
                             tracker: tracker
                         )
                     }
@@ -198,11 +228,18 @@ final class DiskScanner: @unchecked Sendable {
     private func scanDirectorySync(
         url: URL,
         isSystemRootScan: Bool,
+        rootVolumeID: NSObject?,
+        excludeCloud: Bool,
         tracker: ProgressTracker
     ) throws -> DiskNode {
         try Task.checkCancellation()
 
         if isSystemRootScan && Self.excludedRootPaths.contains(url.path) {
+            return DiskNode(url: url, isDirectory: true, size: 0, itemCount: 0)
+        }
+
+        if excludeCloud && Self.isCloudRootPath(url.path) {
+            tracker.recordSkipped()
             return DiskNode(url: url, isDirectory: true, size: 0, itemCount: 0)
         }
 
@@ -222,6 +259,11 @@ final class DiskScanner: @unchecked Sendable {
                 continue
             }
 
+            if excludeCloud && Self.isCloudRootPath(entryURL.path) {
+                tracker.recordSkipped()
+                continue
+            }
+
             guard let values = try? entryURL.resourceValues(forKeys: Self.resourceKeys) else {
                 tracker.recordSkipped()
                 continue
@@ -231,10 +273,19 @@ final class DiskScanner: @unchecked Sendable {
                 continue
             }
 
+            // Stay strictly on the selected volume (skips FUSE/network/external mounts)
+            if let rootVol = rootVolumeID,
+               let entryVol = values.volumeIdentifier as? NSObject,
+               !entryVol.isEqual(rootVol) {
+                continue
+            }
+
             if values.isDirectory == true {
                 let childDir = try scanDirectorySync(
                     url: entryURL,
                     isSystemRootScan: isSystemRootScan,
+                    rootVolumeID: rootVolumeID,
+                    excludeCloud: excludeCloud,
                     tracker: tracker
                 )
                 dirSize += childDir.size
@@ -268,6 +319,15 @@ final class DiskScanner: @unchecked Sendable {
         return node
     }
 
+    private static func isCloudRootPath(_ path: String) -> Bool {
+        for suffix in cloudPathSuffixes {
+            if path.hasSuffix(suffix) {
+                return true
+            }
+        }
+        return false
+    }
+
     private func listEntries(at url: URL, tracker: ProgressTracker) -> [URL] {
         do {
             return try FileManager.default.contentsOfDirectory(
@@ -281,15 +341,21 @@ final class DiskScanner: @unchecked Sendable {
         }
     }
 
+    /// Returns actual locally-allocated bytes on disk.
+    /// Never falls back to logical `fileSize` when `totalFileAllocatedSize == 0`
+    /// so dataless / cloud-only files are reported as 0 bytes locally.
     private func allocatedSize(from values: URLResourceValues) -> Int64 {
-        if let totalAllocated = values.totalFileAllocatedSize, totalAllocated > 0 {
-            return Int64(totalAllocated)
+        if let totalAllocated = values.totalFileAllocatedSize {
+            return Int64(max(0, totalAllocated))
         }
-        if let fileAllocated = values.fileAllocatedSize, fileAllocated > 0 {
-            return Int64(fileAllocated)
+        if let fileAllocated = values.fileAllocatedSize {
+            return Int64(max(0, fileAllocated))
         }
-        if let logical = values.fileSize, logical > 0 {
-            return Int64(logical)
+        if values.isUbiquitousItem == true {
+            return 0
+        }
+        if let logical = values.fileSize {
+            return Int64(max(0, logical))
         }
         return 0
     }

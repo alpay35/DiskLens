@@ -4,6 +4,7 @@ struct HomeView: View {
     let volumes: [VolumeInfo]
     let errorMessage: String?
     @Binding var hoveredCardID: String?
+    @Binding var excludeCloudStorage: Bool
     let onScanURL: (URL) -> Void
     let onPickFolder: () -> Void
     let onRefreshVolumes: () -> Void
@@ -130,6 +131,26 @@ struct HomeView: View {
                         }
                     }
                 }
+
+                // Cloud storage exclusion toggle
+                HStack(spacing: 12) {
+                    Image(systemName: "icloud.slash")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Bulut klasörlerini hariç tut (Önerilen)")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("iCloud Drive, Google Drive, OneDrive ve Dropbox (CloudStorage) sanal klasörleri taranmaz; yalnızca yerel disk boyutları hesaplanır.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $excludeCloudStorage)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .padding(14)
+                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
 
                 // Helpful permission tip
                 HStack(spacing: 10) {

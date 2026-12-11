@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>DiskLens</AssemblyName>
     <RootNamespace>DiskLens</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>DiskLens</Product>
     <Description>Native Windows disk usage analyzer with interactive Sunburst chart</Description>
     <ApplicationIcon>Assets\DiskLens.ico</ApplicationIcon>

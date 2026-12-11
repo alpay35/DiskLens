@@ -21,6 +21,7 @@ struct ContentView: View {
                     volumes: viewModel.volumes,
                     errorMessage: viewModel.errorMessage,
                     hoveredCardID: $viewModel.hoveredCardID,
+                    excludeCloudStorage: $viewModel.excludeCloudStorage,
                     onScanURL: { viewModel.startScan(at: $0) },
                     onPickFolder: { viewModel.pickFolderAndScan() },
                     onRefreshVolumes: { viewModel.refreshVolumes() }
