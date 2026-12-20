@@ -29,6 +29,9 @@ final class DiskLensViewModel: ObservableObject {
     static let maxSunburstDepth = 5
     private static let minVisibleAngle: Double = 0.012 // ~0.7 degrees
 
+    private static let viewModeDefaultsKey = "DiskLens.viewMode"
+    private static let sidebarVisibleDefaultsKey = "DiskLens.isSidebarVisible"
+
     @Published var state: ScreenState = .home
     @Published var volumes: [VolumeInfo] = []
     @Published var scanProgress = ScanProgress()
@@ -42,11 +45,31 @@ final class DiskLensViewModel: ObservableObject {
     @Published var hoveredCardID: String?
     @Published var excludeCloudStorage: Bool = true
     @Published var errorMessage: String?
+    @Published var revision: Int = 0
+
+    @Published var viewMode: VisualizationMode {
+        didSet {
+            UserDefaults.standard.set(viewMode.rawValue, forKey: Self.viewModeDefaultsKey)
+        }
+    }
+
+    @Published var isSidebarVisible: Bool {
+        didSet {
+            UserDefaults.standard.set(isSidebarVisible, forKey: Self.sidebarVisibleDefaultsKey)
+        }
+    }
 
     private var scanTask: Task<Void, Never>?
     private let scanner = DiskScanner()
 
     init() {
+        let savedModeRaw = UserDefaults.standard.string(forKey: Self.viewModeDefaultsKey) ?? ""
+        self.viewMode = VisualizationMode(rawValue: savedModeRaw) ?? .sunburst
+        if UserDefaults.standard.object(forKey: Self.sidebarVisibleDefaultsKey) != nil {
+            self.isSidebarVisible = UserDefaults.standard.bool(forKey: Self.sidebarVisibleDefaultsKey)
+        } else {
+            self.isSidebarVisible = true
+        }
         refreshVolumes()
         loadCachedScanOnStartup()
     }
@@ -189,6 +212,122 @@ final class DiskLensViewModel: ObservableObject {
 
     func revealInFinder(_ node: DiskNode) {
         NSWorkspace.shared.activateFileViewerSelecting([node.url])
+    }
+
+    func copyPath(_ node: DiskNode) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(node.url.path, forType: .string)
+    }
+
+    /// Safely moves the selected file or folder to the macOS Trash after confirmation
+    /// and updates the in-memory tree immediately without re-scanning.
+    func trashItem(_ node: DiskNode) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Çöp Kutusuna Taşı?"
+        alert.informativeText = "\"\(node.name)\" (\(DiskNode.formatBytes(node.size))) Çöp Kutusuna taşınacak.\n\nKonum: \(node.url.path)"
+        alert.addButton(withTitle: "Çöp Kutusuna Taşı")
+        alert.addButton(withTitle: "İptal")
+        alert.buttons.first?.hasDestructiveAction = true
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        do {
+            try FileManager.default.trashItem(at: node.url, resultingItemURL: nil)
+            removeNodeFromTree(node)
+        } catch {
+            let errAlert = NSAlert()
+            errAlert.alertStyle = .critical
+            errAlert.messageText = "Silme İşlemi Başarısız"
+            errAlert.informativeText = "\"\(node.name)\" Çöp Kutusuna taşınamadı: \(error.localizedDescription)"
+            errAlert.runModal()
+        }
+    }
+
+    /// Moves the selected file or folder to a user-chosen destination folder
+    /// and updates the in-memory tree immediately.
+    func moveItem(_ node: DiskNode) {
+        let panel = NSOpenPanel()
+        panel.title = "Hedef Klasörü Seçin"
+        panel.message = "\"\(node.name)\" öğesinin taşınacağı klasörü seçin."
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+
+        guard panel.runModal() == .OK, let destFolder = panel.url else { return }
+        let destURL = destFolder.appendingPathComponent(node.url.lastPathComponent)
+
+        if destURL.standardizedFileURL == node.url.standardizedFileURL {
+            return
+        }
+
+        do {
+            try FileManager.default.moveItem(at: node.url, to: destURL)
+            removeNodeFromTree(node)
+        } catch {
+            let errAlert = NSAlert()
+            errAlert.alertStyle = .critical
+            errAlert.messageText = "Taşıma İşlemi Başarısız"
+            errAlert.informativeText = "\"\(node.name)\" taşınamadı: \(error.localizedDescription)"
+            errAlert.runModal()
+        }
+    }
+
+    private func removeNodeFromTree(_ node: DiskNode) {
+        let removedSize = node.size
+        let removedCount = node.itemCount
+
+        // If user deleted the scan root itself, return home cleanly
+        if node.id == scanRoot?.id {
+            clearLastScan()
+            state = .home
+            return
+        }
+
+        if let parent = node.parent {
+            parent.children.removeAll { $0.id == node.id }
+            var ancestor: DiskNode? = parent
+            while let anc = ancestor {
+                anc.size = max(0, anc.size - removedSize)
+                anc.itemCount = max(1, anc.itemCount - removedCount)
+                anc.children.sort { $0.size > $1.size }
+                ancestor = anc.parent
+            }
+        }
+
+        // If user deleted the currently opened folder, step up to its parent
+        if currentRoot?.id == node.id {
+            currentRoot = node.parent ?? scanRoot
+        }
+
+        if hoveredNode?.id == node.id {
+            hoveredNode = nil
+        }
+
+        if let active = currentRoot {
+            slices = Self.buildSlices(for: active)
+        }
+        revision &+= 1
+
+        if let root = scanRoot {
+            let date = lastScanDate ?? Date()
+            let skipped = scanProgress.skippedItems
+            Task.detached(priority: .utility) {
+                ScanCache.save(root: root, scannedAt: date, skippedItems: skipped)
+            }
+        }
+    }
+
+    var visualizationActions: DiskVisualizationActions {
+        DiskVisualizationActions(
+            onDrillDown: { [weak self] in self?.drillInto($0) },
+            onStepUp: { [weak self] in self?.stepUp() },
+            onRevealInFinder: { [weak self] in self?.revealInFinder($0) },
+            onCopyPath: { [weak self] in self?.copyPath($0) },
+            onMoveItem: { [weak self] in self?.moveItem($0) },
+            onTrashItem: { [weak self] in self?.trashItem($0) }
+        )
     }
 
     // MARK: - Sunburst Slice Geometry Builder

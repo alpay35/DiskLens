@@ -4,8 +4,7 @@ struct SidebarListView: View {
     let rootNode: DiskNode
     @Binding var hoveredNode: DiskNode?
     @Binding var searchText: String
-    let onDrillDown: (DiskNode) -> Void
-    let onRevealInFinder: (DiskNode) -> Void
+    let actions: DiskVisualizationActions
 
     private var indexedChildren: [(index: Int, node: DiskNode)] {
         let all = Array(rootNode.children.enumerated()).map { (index: $0.offset, node: $0.element) }
@@ -82,14 +81,7 @@ struct SidebarListView: View {
                                     ? Double(item.node.size) / Double(rootNode.size)
                                     : 0,
                                 isHovered: hoveredNode?.id == item.node.id,
-                                onTap: {
-                                    if item.node.isDirectory && !item.node.children.isEmpty {
-                                        onDrillDown(item.node)
-                                    }
-                                },
-                                onReveal: {
-                                    onRevealInFinder(item.node)
-                                }
+                                actions: actions
                             )
                             .onHover { hovering in
                                 if hovering {
@@ -113,8 +105,7 @@ private struct SidebarRowView: View {
     let color: Color
     let fraction: Double
     let isHovered: Bool
-    let onTap: () -> Void
-    let onReveal: () -> Void
+    let actions: DiskVisualizationActions
 
     var body: some View {
         HStack(spacing: 10) {
@@ -159,13 +150,27 @@ private struct SidebarRowView: View {
             }
 
             if isHovered {
-                Button(action: onReveal) {
-                    Image(systemName: "arrow.up.forward.square")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Button {
+                        actions.onRevealInFinder(node)
+                    } label: {
+                        Image(systemName: "arrow.up.forward.square")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Finder'da Göster")
+
+                    Button {
+                        actions.onTrashItem(node)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.red.opacity(0.85))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Çöp Kutusuna Taşı (Sil)")
                 }
-                .buttonStyle(.plain)
-                .help("Finder'da Göster")
             } else if node.isDirectory && !node.children.isEmpty {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
@@ -180,20 +185,28 @@ private struct SidebarRowView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            onTap()
+            if node.isDirectory && !node.children.isEmpty {
+                actions.onDrillDown(node)
+            }
         }
         .contextMenu {
             if node.isDirectory && !node.children.isEmpty {
                 Button("Klasörün İçine Gir") {
-                    onTap()
+                    actions.onDrillDown(node)
                 }
             }
             Button("Finder'da Göster") {
-                onReveal()
+                actions.onRevealInFinder(node)
             }
             Button("Yolu Kopyala") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(node.url.path, forType: .string)
+                actions.onCopyPath(node)
+            }
+            Button("Başka Klasöre Taşı...") {
+                actions.onMoveItem(node)
+            }
+            Divider()
+            Button("Çöp Kutusuna Taşı (Sil)", role: .destructive) {
+                actions.onTrashItem(node)
             }
         }
     }

@@ -22,6 +22,31 @@ struct DiskLensApp: App {
             ContentView(viewModel: viewModel)
         }
         .windowStyle(.titleBar)
-        .defaultSize(width: 1120, height: 740)
+        .defaultSize(width: 1160, height: 760)
+        .commands {
+            CommandMenu("Görünüm") {
+                Button("Pasta (Sunburst)") {
+                    viewModel.viewMode = .sunburst
+                }
+                .keyboardShortcut("1", modifiers: .command)
+
+                Button("Kutu (Treemap)") {
+                    viewModel.viewMode = .treemap
+                }
+                .keyboardShortcut("2", modifiers: .command)
+
+                Button("Çubuk Liste") {
+                    viewModel.viewMode = .barList
+                }
+                .keyboardShortcut("3", modifiers: .command)
+
+                Divider()
+
+                Button("Yan Paneli Göster / Gizle") {
+                    viewModel.isSidebarVisible.toggle()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+            }
+        }
     }
 }

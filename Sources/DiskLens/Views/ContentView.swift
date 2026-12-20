@@ -109,16 +109,62 @@ struct ContentView: View {
 
                 Spacer()
 
+                // Segmented View Mode Switcher (always visible, single click)
+                HStack(spacing: 2) {
+                    ForEach(VisualizationMode.allCases) { mode in
+                        let isSelected = (viewModel.viewMode == mode)
+                        Button {
+                            viewModel.viewMode = mode
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: mode.systemImage)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Text(mode.title)
+                                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                isSelected ? Color.accentColor : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6)
+                            )
+                            .foregroundStyle(isSelected ? .white : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("\(mode.title) görünümü (⌘\(mode == .sunburst ? "1" : mode == .treemap ? "2" : "3"))")
+                    }
+                }
+                .padding(3)
+                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+
+                // Toggle right sidebar panel (hidden automatically in BarList mode)
+                if viewModel.viewMode != .barList {
+                    Button {
+                        viewModel.isSidebarVisible.toggle()
+                    } label: {
+                        Image(systemName: "sidebar.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                            .background(
+                                viewModel.isSidebarVisible ? Color.accentColor.opacity(0.28) : Color.white.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: 7)
+                            )
+                            .foregroundStyle(viewModel.isSidebarVisible ? Color.accentColor : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(viewModel.isSidebarVisible ? "Yan Paneli Gizle (⌘⌥S)" : "Yan Paneli Göster (⌘⌥S)")
+                }
+
                 Button {
                     viewModel.revealInFinder(currentRoot)
                 } label: {
-                    Label("Finder'da Aç", systemImage: "folder")
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                    Image(systemName: "folder")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .frame(width: 28, height: 28)
                         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
+                .help("Finder'da Aç")
 
                 Button {
                     viewModel.rescanCurrent()
@@ -150,30 +196,54 @@ struct ContentView: View {
             Divider()
                 .opacity(0.4)
 
-            // Main Split: Sunburst Chart + Sidebar List
+            // Main Split: Active Visualization + Optional Sidebar List
+            let actions = viewModel.visualizationActions
             HStack(spacing: 0) {
-                SunburstView(
-                    rootNode: currentRoot,
-                    slices: viewModel.slices,
-                    hoveredNode: $viewModel.hoveredNode,
-                    isHoveringCenter: $viewModel.isHoveringCenter,
-                    onDrillDown: { viewModel.drillInto($0) },
-                    onStepUp: { viewModel.stepUp() }
-                )
-                .padding(24)
+                Group {
+                    switch viewModel.viewMode {
+                    case .sunburst:
+                        SunburstView(
+                            rootNode: currentRoot,
+                            slices: viewModel.slices,
+                            hoveredNode: $viewModel.hoveredNode,
+                            isHoveringCenter: $viewModel.isHoveringCenter,
+                            actions: actions
+                        )
+                        .padding(24)
+
+                    case .treemap:
+                        TreemapView(
+                            rootNode: currentRoot,
+                            hoveredNode: $viewModel.hoveredNode,
+                            actions: actions
+                        )
+                        .padding(16)
+
+                    case .barList:
+                        BarListView(
+                            rootNode: currentRoot,
+                            hoveredNode: $viewModel.hoveredNode,
+                            searchText: $viewModel.searchText,
+                            actions: actions
+                        )
+                    }
+                }
+                .id(viewModel.revision)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                Divider()
-                    .opacity(0.4)
+                if viewModel.viewMode != .barList && viewModel.isSidebarVisible {
+                    Divider()
+                        .opacity(0.4)
 
-                SidebarListView(
-                    rootNode: currentRoot,
-                    hoveredNode: $viewModel.hoveredNode,
-                    searchText: $viewModel.searchText,
-                    onDrillDown: { viewModel.drillInto($0) },
-                    onRevealInFinder: { viewModel.revealInFinder($0) }
-                )
-                .frame(width: 340)
+                    SidebarListView(
+                        rootNode: currentRoot,
+                        hoveredNode: $viewModel.hoveredNode,
+                        searchText: $viewModel.searchText,
+                        actions: actions
+                    )
+                    .id(viewModel.revision)
+                    .frame(width: 340)
+                }
             }
 
             Divider()

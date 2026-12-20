@@ -1,12 +1,12 @@
+import AppKit
 import SwiftUI
 
-struct SunburstView: View {
+struct SunburstView: DiskVisualization {
     let rootNode: DiskNode
     let slices: [SunburstSlice]
     @Binding var hoveredNode: DiskNode?
     @Binding var isHoveringCenter: Bool
-    let onDrillDown: (DiskNode) -> Void
-    let onStepUp: () -> Void
+    let actions: DiskVisualizationActions
 
     private let maxDepth = DiskLensViewModel.maxSunburstDepth
 
@@ -135,6 +135,19 @@ struct SunburstView: View {
                         ringThickness: ringThickness
                     )
                 }
+                .overlay(
+                    RightClickCatcher { point, nsView, event in
+                        handleRightClick(
+                            at: point,
+                            nsView: nsView,
+                            event: event,
+                            center: center,
+                            innerRadius: innerRadius,
+                            outerRadius: outerRadius,
+                            ringThickness: ringThickness
+                        )
+                    }
+                )
 
                 // Center Hub Overlay
                 centerHub(diameter: innerRadius * 1.92)
@@ -225,9 +238,9 @@ struct SunburstView: View {
                             .font(.system(size: 10))
                             .foregroundStyle(.tertiary)
                             .padding(.top, 2)
-                    } else if let hovered = hoveredNode, hovered.isDirectory, !hovered.children.isEmpty {
-                        Text("İçine girmek için tıkla")
-                            .font(.system(size: 10))
+                    } else if let hovered = hoveredNode {
+                        Text(hovered.isDirectory && !hovered.children.isEmpty ? "Sol tık: Gir • Sağ tık: Menü" : "Sağ tık: İşlem menüsü")
+                            .font(.system(size: 9.5))
                             .foregroundStyle(.tertiary)
                             .padding(.top, 2)
                     }
@@ -323,11 +336,37 @@ struct SunburstView: View {
             ringThickness: ringThickness
         ) {
         case .center:
-            onStepUp()
+            actions.onStepUp()
         case .slice(let slice):
             if slice.node.isDirectory && !slice.node.children.isEmpty {
-                onDrillDown(slice.node)
+                actions.onDrillDown(slice.node)
             }
+        case .outside:
+            break
+        }
+    }
+
+    private func handleRightClick(
+        at location: CGPoint,
+        nsView: NSView,
+        event: NSEvent,
+        center: CGPoint,
+        innerRadius: CGFloat,
+        outerRadius: CGFloat,
+        ringThickness: CGFloat
+    ) {
+        switch hitTest(
+            point: location,
+            center: center,
+            innerRadius: innerRadius,
+            outerRadius: outerRadius,
+            ringThickness: ringThickness
+        ) {
+        case .slice(let slice):
+            hoveredNode = slice.node
+            NativeNodeMenu.show(for: slice.node, event: event, in: nsView, actions: actions)
+        case .center:
+            NativeNodeMenu.show(for: rootNode, event: event, in: nsView, actions: actions)
         case .outside:
             break
         }
