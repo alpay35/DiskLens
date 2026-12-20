@@ -12,23 +12,26 @@
 Derleme yapmadan doğrudan kullanmak için **[Releases](https://github.com/alpay35/DiskLens/releases/latest)** sayfasından işletim sisteminize uygun paketi indirebilirsiniz:
 
 ### macOS (Apple Silicon & Intel Universal)
-1. `DiskLens-1.0.0-macOS-universal.dmg` dosyasını indirin ve açın.
+1. `DiskLens-1.1.0-macOS-universal.dmg` dosyasını indirin ve açın.
 2. `DiskLens.app` uygulamasını **Applications** klasörüne sürükleyin.
 3. **İlk açılış notu (macOS Gatekeeper):** Uygulama Apple Developer ID noter onayı olmadan paketlendiği için ilk açılışta macOS uyarı verirse `DiskLens.app` üzerine **sağ tıklayıp → Aç (Open)** deyin veya Terminal'de tek seferlik `xattr -cr /Applications/DiskLens.app` çalıştırın.
 
 ### Windows 10 / 11 (x64 — Tek Dosya `.exe`)
-1. `DiskLens-1.0.0-Windows-x64.exe` (veya `.zip`) dosyasını indirin.
+1. `DiskLens-1.1.0-Windows-x64.exe` (veya `.zip`) dosyasını indirin.
 2. Ek bir kurulum veya .NET runtime gerektirmez — doğrudan çift tıklayıp çalıştırabilirsiniz.
 3. **İlk açılış notu (Windows SmartScreen):** İmzasız açık kaynak uygulama olduğu için SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** seçeneğini kullanın.
 
 ## Özellikler
 
-- **Etkileşimli Katmanlı Pasta Grafik (Sunburst):** Bulunduğunuz klasörden **5 katman derine kadar** alt klasörleri eş merkezli halkalar halinde gösterir.
-- **Tıklayarak Derine İnme & Geri Dönme:** Herhangi bir klasör dilimine tıklayarak içine girin; merkezdeki daireye veya üstteki breadcrumb çubuğuna tıklayarak üst klasörlere geri dönün.
-- **Anlık Hover Önizlemesi:** Fareyi bir dilimin veya listedeki bir öğenin üzerine getirdiğinizde merkezde klasör/dosya adı, boyutu, yüzde oranı ve öğe sayısı anında güncellenir.
-- **Hızlı Çok Çekirdekli Tarayıcı:** APFS uyumlu gerçek tahsis edilen boyutu (`totalFileAllocatedSize`) hesaplar; sembolik linkleri ve macOS sistem firmlink çakışmalarını (`/System/Volumes/Data`, `/dev`, `/Volumes`) çift saymadan tarar.
-- **Senkronize Yan Panel:** Boyuta göre sıralı klasör/dosya listesi, anlık arama filtresi, renk eşleşmesi ve sağ tık / tek tıkla **Finder'da Göster** desteği.
-- **Bağlı Diskler Özeti:** Macintosh HD ve harici disklerin doluluk durumlarını görsel kapasite çubuklarıyla listeler; tek tıkla kullanıcı klasörünü (`~`), tüm diski veya seçtiğiniz herhangi bir klasörü tarayabilirsiniz.
+- **Tek Tıkla 3 Görünüm (`⌘1`/`⌘2`/`⌘3` · Windows `Ctrl+1`/`2`/`3`):**
+  - **Pasta (Sunburst):** Bulunduğunuz klasörden 5 katman derine kadar eş merkezli halka grafik.
+  - **Kutu (Treemap):** Her klasör/dosyayı boyutuyla orantılı dikdörtgen kutular olarak gösterir.
+  - **Çubuk Liste:** Büyükten küçüğe sıralı, yüzde çubuklu ve arama filtreli tam ekran liste.
+  - Görünüm değiştirildiğinde tarama tekrarlanmaz; bulunulan klasör ve breadcrumb korunur, son kullanılan görünüm hatırlanır.
+- **Sağ Tıkla Silme & Taşıma (Tüm Görünümlerde):** Pasta diliminde, Kutu bloklarında veya Listede sağ tıklayarak *Finder/Explorer'da Göster*, *Yolu Kopyala*, *Başka Klasöre Taşı...* ve **Çöp Kutusuna / Geri Dönüşüm Kutusuna Taşı (Sil)** işlemlerini yapabilirsiniz; grafik yeniden tarama gerekmeden anında güncellenir.
+- **Kalıcı Son Tarama Önbelleği:** Ana ekrana döndüğünüzde veya uygulamayı tamamen kapatsanız bile son tarama başlangıç ekranında görünür; tek tıkla kaldığınız yerden devam edebilirsiniz.
+- **Bulut Klasörlerini Akıllıca Hariç Tutma:** Varsayılan olarak iCloud Drive, Google Drive, OneDrive ve Dropbox sanal klasörleri ile indirilmemiş (*dataless / online-only*) dosyalar atlanır; yalnızca gerçek yerel disk kullanımı ölçülür.
+- **Hızlı Çok Çekirdekli Tarayıcı & Açılır/Kapanır Yan Panel:** macOS'ta APFS uyumlu gerçek tahsis edilen boyut, Windows'ta ReparsePoint güvenli çok çekirdekli tarama; `⌘⌥S` / `Ctrl+Alt+S` ile açılıp kapatılabilen yan panel.
 
 ## Gereksinimler
 

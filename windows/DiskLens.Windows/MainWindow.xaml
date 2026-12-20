@@ -301,23 +301,82 @@
                     </ScrollViewer>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0,0,0">
-                        <Button Content="Explorer'da Aç" Style="{StaticResource FlatButton}" Margin="0,0,6,0" Click="OnRevealCurrentClick"/>
+                        <!-- Segmented View Mode Switcher -->
+                        <Border Background="#18FFFFFF" CornerRadius="8" Padding="3" Margin="0,0,8,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="ModeSunburstBtn" Content="◉ Pasta" ToolTip="Pasta (Sunburst) - Ctrl+1" Style="{StaticResource FlatButton}" Padding="9,4" Margin="0,0,2,0" Click="OnSelectSunburstClick"/>
+                                <Button x:Name="ModeTreemapBtn" Content="▦ Kutu" ToolTip="Kutu (Treemap) - Ctrl+2" Style="{StaticResource FlatButton}" Padding="9,4" Margin="0,0,2,0" Click="OnSelectTreemapClick"/>
+                                <Button x:Name="ModeBarListBtn" Content="☰ Liste" ToolTip="Çubuk Liste - Ctrl+3" Style="{StaticResource FlatButton}" Padding="9,4" Click="OnSelectBarListClick"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Button x:Name="SidebarToggleBtn" Content="◫" ToolTip="Yan Paneli Göster / Gizle (Ctrl+Alt+S)" Style="{StaticResource FlatButton}" Width="30" Height="28" Padding="0" Margin="0,0,6,0" Click="OnToggleSidebarClick"/>
+                        <Button Content="📁" ToolTip="Explorer'da Aç" Style="{StaticResource FlatButton}" Width="30" Height="28" Padding="0" Margin="0,0,6,0" Click="OnRevealCurrentClick"/>
                         <Button Content="↻" ToolTip="Yeniden Tara" Style="{StaticResource FlatButton}" Width="30" Height="28" Padding="0" Margin="0,0,6,0" Click="OnRescanClick"/>
                         <Button Content="+ Klasör Seç" Style="{StaticResource AccentButton}" Padding="12,6" Click="OnPickFolderButtonClick"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- Split: Sunburst + Sidebar -->
+            <!-- Split: Active Visualization + Optional Sidebar -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="350"/>
+                    <ColumnDefinition x:Name="SidebarColumn" Width="350"/>
                 </Grid.ColumnDefinitions>
 
-                <views:SunburstControl x:Name="Sunburst" Grid.Column="0" Margin="20"/>
+                <!-- 1) Sunburst -->
+                <views:SunburstControl x:Name="Sunburst" Grid.Column="0" Margin="20" Visibility="Visible"/>
 
-                <Border Grid.Column="1" Background="#30000000" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1,0,0,0">
+                <!-- 2) Treemap -->
+                <Grid x:Name="TreemapContainer" Grid.Column="0" Margin="16" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="#10FFFFFF" CornerRadius="8" Padding="12,7" Margin="0,0,0,10">
+                        <DockPanel>
+                            <TextBlock x:Name="TreemapHoverText" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="Sol tık: Klasöre gir  •  Sağ tık: İşlem menüsü / Sil" FontSize="11" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                    <views:TreemapControl x:Name="Treemap" Grid.Row="1"/>
+                </Grid>
+
+                <!-- 3) Full-Width Bar List -->
+                <Grid x:Name="BarListContainer" Grid.Column="0" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="18,10">
+                        <DockPanel>
+                            <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,5" Width="300">
+                                <Grid>
+                                    <TextBox x:Name="BarListSearchBox"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Foreground="{StaticResource TextPrimary}"
+                                             CaretBrush="White"
+                                             FontSize="12.5"
+                                             TextChanged="OnBarListSearchChanged"/>
+                                    <TextBlock x:Name="BarListSearchPlaceholder"
+                                               Text="Bu klasörde ara..."
+                                               Foreground="{StaticResource TextMuted}"
+                                               FontSize="12.5"
+                                               IsHitTestVisible="False"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <TextBlock x:Name="BarListSummaryText" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="BarListPanel" Margin="16,10"/>
+                    </ScrollViewer>
+                </Grid>
+
+                <Border x:Name="SidebarContainer" Grid.Column="1" Background="#30000000" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1,0,0,0">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

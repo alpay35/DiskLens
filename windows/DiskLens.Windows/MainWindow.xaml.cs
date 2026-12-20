@@ -8,6 +8,7 @@ using System.Windows.Media.Animation;
 using DiskLens.Models;
 using DiskLens.Scanner;
 using DiskLens.Views;
+using Microsoft.VisualBasic.FileIO;
 using Microsoft.Win32;
 
 namespace DiskLens;
@@ -15,6 +16,8 @@ namespace DiskLens;
 public partial class MainWindow : Window
 {
     private readonly DiskScanner _scanner = new();
+    private readonly AppSettings _settings;
+    private readonly DiskVisualizationActions _actions;
     private CancellationTokenSource? _scanCts;
     private DiskNode? _scanRoot;
     private DiskNode? _currentRoot;
@@ -28,15 +31,94 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        _settings = AppSettings.Load();
+        _actions = new DiskVisualizationActions(
+            OnDrillDown: DrillInto,
+            OnStepUp: StepUp,
+            OnRevealInExplorer: n => RevealInExplorer(n.FullPath),
+            OnCopyPath: n => Clipboard.SetText(n.FullPath),
+            OnMoveItem: MoveItem,
+            OnTrashItem: TrashItem
+        );
+
         UserHomePathText.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-        Sunburst.HoveredNodeChanged += OnSunburstHoveredChanged;
-        Sunburst.DrillDownRequested += DrillInto;
-        Sunburst.StepUpRequested += StepUp;
+        Sunburst.Actions = _actions;
+        Sunburst.HoveredNodeChanged += OnVisualizationHoveredChanged;
+        Treemap.Actions = _actions;
+        Treemap.HoveredNodeChanged += OnVisualizationHoveredChanged;
+
+        PreviewKeyDown += OnWindowPreviewKeyDown;
 
         SetupSpinnerAnimation();
+        ApplyViewModeUI();
         RefreshDrives();
         LoadCachedScanAsync();
+    }
+
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (ResultsPanel.Visibility != Visibility.Visible) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (e.Key == Key.D1 || e.Key == Key.NumPad1) { SetViewMode(VisualizationMode.Sunburst); e.Handled = true; }
+            else if (e.Key == Key.D2 || e.Key == Key.NumPad2) { SetViewMode(VisualizationMode.Treemap); e.Handled = true; }
+            else if (e.Key == Key.D3 || e.Key == Key.NumPad3) { SetViewMode(VisualizationMode.BarList); e.Handled = true; }
+        }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && e.Key == Key.S)
+        {
+            if (_settings.ViewMode != VisualizationMode.BarList)
+            {
+                _settings.IsSidebarVisible = !_settings.IsSidebarVisible;
+                _settings.Save();
+                ApplyViewModeUI();
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void SetViewMode(VisualizationMode mode)
+    {
+        if (_settings.ViewMode == mode) return;
+        _settings.ViewMode = mode;
+        _settings.Save();
+        ApplyViewModeUI();
+        if (_currentRoot != null && mode == VisualizationMode.BarList)
+        {
+            RebuildBarList(_currentRoot, BarListSearchBox.Text);
+        }
+    }
+
+    private void ApplyViewModeUI()
+    {
+        var mode = _settings.ViewMode;
+        var accent = (Brush)FindResource("AccentBrush");
+        var transparent = Brushes.Transparent;
+        var textPrimary = (Brush)FindResource("TextPrimary");
+        var textSecondary = (Brush)FindResource("TextSecondary");
+
+        ModeSunburstBtn.Background = mode == VisualizationMode.Sunburst ? accent : transparent;
+        ModeSunburstBtn.Foreground = mode == VisualizationMode.Sunburst ? Brushes.White : textSecondary;
+
+        ModeTreemapBtn.Background = mode == VisualizationMode.Treemap ? accent : transparent;
+        ModeTreemapBtn.Foreground = mode == VisualizationMode.Treemap ? Brushes.White : textSecondary;
+
+        ModeBarListBtn.Background = mode == VisualizationMode.BarList ? accent : transparent;
+        ModeBarListBtn.Foreground = mode == VisualizationMode.BarList ? Brushes.White : textSecondary;
+
+        Sunburst.Visibility = mode == VisualizationMode.Sunburst ? Visibility.Visible : Visibility.Collapsed;
+        TreemapContainer.Visibility = mode == VisualizationMode.Treemap ? Visibility.Visible : Visibility.Collapsed;
+        BarListContainer.Visibility = mode == VisualizationMode.BarList ? Visibility.Visible : Visibility.Collapsed;
+
+        bool showSidebar = mode != VisualizationMode.BarList && _settings.IsSidebarVisible;
+        SidebarToggleBtn.Visibility = mode != VisualizationMode.BarList ? Visibility.Visible : Visibility.Collapsed;
+        SidebarToggleBtn.Background = _settings.IsSidebarVisible
+            ? new SolidColorBrush(Color.FromArgb(65, 59, 158, 255))
+            : new SolidColorBrush(Color.FromArgb(30, 255, 255, 255));
+        SidebarToggleBtn.Foreground = _settings.IsSidebarVisible ? accent : textPrimary;
+
+        SidebarContainer.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
+        SidebarColumn.Width = showSidebar ? new GridLength(350) : new GridLength(0);
     }
 
     private async void LoadCachedScanAsync()
@@ -294,11 +376,15 @@ public partial class MainWindow : Window
     {
         _currentRoot = node;
         SearchBox.Text = string.Empty;
+        BarListSearchBox.Text = string.Empty;
         Sunburst.RootNode = node;
+        Treemap.RootNode = node;
         StepUpButton.IsEnabled = node.Parent != null;
 
         RebuildBreadcrumbs(node);
         RebuildSidebar(node, string.Empty);
+        RebuildBarList(node, string.Empty);
+        UpdateTreemapHoverBar(node);
         UpdateStatusBar(node);
     }
 
@@ -477,34 +563,26 @@ public partial class MainWindow : Window
 
             row.Child = rowGrid;
 
-            // Context menu
-            var ctx = new ContextMenu();
-            if (child.IsDirectory && child.Children.Count > 0)
-            {
-                var enterItem = new MenuItem { Header = "Klasörün İçine Gir" };
-                enterItem.Click += (_, _) => DrillInto(child);
-                ctx.Items.Add(enterItem);
-            }
-            var revealItem = new MenuItem { Header = "Explorer'da Göster" };
-            revealItem.Click += (_, _) => RevealInExplorer(child.FullPath);
-            ctx.Items.Add(revealItem);
-
-            var copyItem = new MenuItem { Header = "Yolu Kopyala" };
-            copyItem.Click += (_, _) => Clipboard.SetText(child.FullPath);
-            ctx.Items.Add(copyItem);
-            row.ContextMenu = ctx;
+            row.ContextMenu = NodeContextMenuFactory.Create(child, _actions);
 
             row.MouseEnter += (_, _) =>
             {
                 HighlightSidebarRow(child.Id);
                 Sunburst.HoveredNode = child;
+                Treemap.HoveredNode = child;
+                UpdateTreemapHoverBar(child);
                 UpdateStatusBar(child);
             };
             row.MouseLeave += (_, _) =>
             {
                 HighlightSidebarRow(null);
                 Sunburst.HoveredNode = null;
-                if (_currentRoot != null) UpdateStatusBar(_currentRoot);
+                Treemap.HoveredNode = null;
+                if (_currentRoot != null)
+                {
+                    UpdateTreemapHoverBar(_currentRoot);
+                    UpdateStatusBar(_currentRoot);
+                }
             };
             row.MouseLeftButtonUp += (_, _) =>
             {
@@ -545,13 +623,275 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnSunburstHoveredChanged(DiskNode? node)
+    private void OnVisualizationHoveredChanged(DiskNode? node)
     {
         HighlightSidebarRow(node?.Id);
         if (node != null)
+        {
+            UpdateTreemapHoverBar(node);
             UpdateStatusBar(node);
+        }
         else if (_currentRoot != null)
+        {
+            UpdateTreemapHoverBar(_currentRoot);
             UpdateStatusBar(_currentRoot);
+        }
+    }
+
+    private void UpdateTreemapHoverBar(DiskNode node)
+    {
+        if (_currentRoot == null) return;
+        string pct = _currentRoot.Size > 0
+            ? $" ({(double)node.Size / _currentRoot.Size * 100.0:0.0}%)"
+            : string.Empty;
+        TreemapHoverText.Text = $"{(node.IsDirectory ? "📁 " : "📄 ")}{node.Name}  •  {DiskNode.FormatBytes(node.Size)}{pct}";
+    }
+
+    private void RebuildBarList(DiskNode root, string filter)
+    {
+        BarListPanel.Children.Clear();
+        var trimmed = filter.Trim();
+        int shown = 0;
+
+        for (int i = 0; i < root.Children.Count; i++)
+        {
+            var child = root.Children[i];
+            if (!string.IsNullOrEmpty(trimmed) && !child.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            shown++;
+            Color sliceColor = SunburstPalette.TopLevelColor(i, child.IsDirectory);
+            double fraction = root.Size > 0 ? (double)child.Size / root.Size : 0.0;
+            string pctText = fraction * 100 >= 10
+                ? $"{fraction * 100:0}%"
+                : fraction * 100 >= 0.1
+                    ? $"{fraction * 100:0.0}%"
+                    : "<0.1%";
+
+            var row = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 2, 0, 2),
+                Background = new SolidColorBrush(Color.FromArgb(10, 255, 255, 255)),
+                Cursor = (child.IsDirectory && child.Children.Count > 0) ? Cursors.Hand : Cursors.Arrow,
+                ContextMenu = NodeContextMenuFactory.Create(child, _actions)
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(95) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var dot = new Border
+            {
+                Width = 10,
+                Height = 10,
+                CornerRadius = new CornerRadius(5),
+                Background = new SolidColorBrush(sliceColor),
+                Margin = new Thickness(0, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(dot, 0);
+            grid.Children.Add(dot);
+
+            var nameTxt = new TextBlock
+            {
+                Text = (child.IsDirectory ? "📁 " : "📄 ") + child.Name,
+                FontSize = 13,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(nameTxt, 1);
+            grid.Children.Add(nameTxt);
+
+            var barGrid = new Grid { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+
+            var barBg = new Border
+            {
+                Height = 8,
+                CornerRadius = new CornerRadius(4),
+                Background = new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var innerBar = new Grid();
+            innerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.015, fraction), GridUnitType.Star) });
+            innerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 1.0 - fraction), GridUnitType.Star) });
+            var fill = new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(sliceColor) };
+            Grid.SetColumn(fill, 0);
+            innerBar.Children.Add(fill);
+            barBg.Child = innerBar;
+            Grid.SetColumn(barBg, 0);
+            barGrid.Children.Add(barBg);
+
+            var pctLbl = new TextBlock
+            {
+                Text = pctText,
+                FontSize = 11.5,
+                Foreground = (Brush)FindResource("TextSecondary"),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(pctLbl, 1);
+            barGrid.Children.Add(pctLbl);
+            Grid.SetColumn(barGrid, 2);
+            grid.Children.Add(barGrid);
+
+            var sizeLbl = new TextBlock
+            {
+                Text = DiskNode.FormatBytes(child.Size),
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(sizeLbl, 3);
+            grid.Children.Add(sizeLbl);
+
+            var trashBtn = new Button
+            {
+                Content = "🗑",
+                ToolTip = "Geri Dönüşüm Kutusuna Taşı (Sil)",
+                Style = (Style)FindResource("FlatButton"),
+                Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68)),
+                Padding = new Thickness(7, 3, 7, 3),
+                Margin = new Thickness(10, 0, 0, 0)
+            };
+            var captured = child;
+            trashBtn.Click += (s, args) => { args.Handled = true; TrashItem(captured); };
+            Grid.SetColumn(trashBtn, 4);
+            grid.Children.Add(trashBtn);
+
+            row.Child = grid;
+            row.MouseEnter += (_, _) =>
+            {
+                row.Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255));
+                UpdateStatusBar(captured);
+            };
+            row.MouseLeave += (_, _) =>
+            {
+                row.Background = new SolidColorBrush(Color.FromArgb(10, 255, 255, 255));
+                if (_currentRoot != null) UpdateStatusBar(_currentRoot);
+            };
+            row.MouseLeftButtonUp += (_, _) =>
+            {
+                if (captured.IsDirectory && captured.Children.Count > 0)
+                    DrillInto(captured);
+            };
+
+            BarListPanel.Children.Add(row);
+            if (shown >= 350) break;
+        }
+
+        BarListSummaryText.Text = $"{shown} öğe  •  Toplam {DiskNode.FormatBytes(root.Size)}";
+    }
+
+    private void TrashItem(DiskNode node)
+    {
+        var result = MessageBox.Show(
+            this,
+            $"\"{node.Name}\" ({DiskNode.FormatBytes(node.Size)}) Geri Dönüşüm Kutusuna taşınacak.\n\nKonum: {node.FullPath}",
+            "Geri Dönüşüm Kutusuna Taşı?",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (result != MessageBoxResult.Yes) return;
+
+        try
+        {
+            if (node.IsDirectory)
+                FileSystem.DeleteDirectory(node.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+            else
+                FileSystem.DeleteFile(node.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+
+            RemoveNodeFromTree(node);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"\"{node.Name}\" silinemedi:\n{ex.Message}", "Silme Hatası", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void MoveItem(DiskNode node)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = $"\"{node.Name}\" için hedef klasörü seçin",
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
+            return;
+
+        string destPath = Path.Combine(dialog.FolderName, Path.GetFileName(node.FullPath.TrimEnd(Path.DirectorySeparatorChar)));
+        if (string.Equals(Path.GetFullPath(destPath), Path.GetFullPath(node.FullPath), StringComparison.OrdinalIgnoreCase))
+            return;
+
+        try
+        {
+            if (node.IsDirectory)
+                Directory.Move(node.FullPath, destPath);
+            else
+                File.Move(node.FullPath, destPath);
+
+            RemoveNodeFromTree(node);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"\"{node.Name}\" taşınamadı:\n{ex.Message}", "Taşıma Hatası", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void RemoveNodeFromTree(DiskNode node)
+    {
+        long removedSize = node.Size;
+        int removedCount = node.ItemCount;
+
+        if (_scanRoot != null && node.Id == _scanRoot.Id)
+        {
+            _scanRoot = null;
+            _currentRoot = null;
+            _lastScanDate = null;
+            Sunburst.RootNode = null;
+            Treemap.RootNode = null;
+            UpdateLastScanCard();
+            _ = Task.Run(ScanCache.Clear);
+            ShowScreen("home");
+            return;
+        }
+
+        if (node.Parent != null)
+        {
+            node.Parent.Children.RemoveAll(c => c.Id == node.Id);
+            var anc = node.Parent;
+            while (anc != null)
+            {
+                anc.Size = Math.Max(0, anc.Size - removedSize);
+                anc.ItemCount = Math.Max(1, anc.ItemCount - removedCount);
+                anc.Children.Sort((a, b) => b.Size.CompareTo(a.Size));
+                anc = anc.Parent;
+            }
+        }
+
+        if (_currentRoot?.Id == node.Id)
+            _currentRoot = node.Parent ?? _scanRoot;
+
+        if (_currentRoot != null)
+            SetCurrentRoot(_currentRoot);
+
+        UpdateLastScanCard();
+
+        if (_scanRoot != null)
+        {
+            var rootSnapshot = _scanRoot;
+            var dateSnapshot = _lastScanDate ?? DateTime.Now;
+            int skippedSnapshot = _lastSkippedCount;
+            _ = Task.Run(() => ScanCache.Save(rootSnapshot, dateSnapshot, skippedSnapshot));
+        }
     }
 
     private void UpdateStatusBar(DiskNode activeNode)
@@ -659,5 +999,25 @@ public partial class MainWindow : Window
         {
             RebuildSidebar(_currentRoot, SearchBox.Text);
         }
+    }
+
+    private void OnBarListSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        BarListSearchPlaceholder.Visibility = string.IsNullOrEmpty(BarListSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        if (_currentRoot != null)
+        {
+            RebuildBarList(_currentRoot, BarListSearchBox.Text);
+        }
+    }
+
+    private void OnSelectSunburstClick(object sender, RoutedEventArgs e) => SetViewMode(VisualizationMode.Sunburst);
+    private void OnSelectTreemapClick(object sender, RoutedEventArgs e) => SetViewMode(VisualizationMode.Treemap);
+    private void OnSelectBarListClick(object sender, RoutedEventArgs e) => SetViewMode(VisualizationMode.BarList);
+
+    private void OnToggleSidebarClick(object sender, RoutedEventArgs e)
+    {
+        _settings.IsSidebarVisible = !_settings.IsSidebarVisible;
+        _settings.Save();
+        ApplyViewModeUI();
     }
 }

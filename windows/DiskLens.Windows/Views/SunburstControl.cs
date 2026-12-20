@@ -17,7 +17,7 @@ public sealed class SunburstSlice
     public double AngularSpan => EndAngle - StartAngle;
 }
 
-public sealed class SunburstControl : FrameworkElement
+public sealed class SunburstControl : FrameworkElement, IDiskVisualization
 {
     private const int MaxDepth = 5;
     private const double MinVisibleAngle = 0.012;
@@ -27,6 +27,7 @@ public sealed class SunburstControl : FrameworkElement
     private bool _isHoveringCenter;
     private List<SunburstSlice> _slices = new();
 
+    public DiskVisualizationActions? Actions { get; set; }
     public event Action<DiskNode?>? HoveredNodeChanged;
     public event Action<DiskNode>? DrillDownRequested;
     public event Action? StepUpRequested;
@@ -37,6 +38,7 @@ public sealed class SunburstControl : FrameworkElement
         MouseMove += OnMouseMoveHandler;
         MouseLeave += OnMouseLeaveHandler;
         MouseLeftButtonUp += OnMouseLeftButtonUpHandler;
+        MouseRightButtonUp += OnMouseRightButtonUpHandler;
     }
 
     public DiskNode? RootNode
@@ -354,12 +356,38 @@ public sealed class SunburstControl : FrameworkElement
         if (kind == HitKind.Center)
         {
             if (_rootNode?.Parent != null)
-                StepUpRequested?.Invoke();
+            {
+                if (Actions != null) Actions.OnStepUp();
+                else StepUpRequested?.Invoke();
+            }
         }
         else if (kind == HitKind.Slice && slice != null && slice.Node.IsDirectory && slice.Node.Children.Count > 0)
         {
-            DrillDownRequested?.Invoke(slice.Node);
+            if (Actions != null) Actions.OnDrillDown(slice.Node);
+            else DrillDownRequested?.Invoke(slice.Node);
         }
+    }
+
+    private void OnMouseRightButtonUpHandler(object sender, MouseButtonEventArgs e)
+    {
+        if (Actions == null) return;
+        var (kind, slice) = HitTestPoint(e.GetPosition(this));
+        DiskNode? target = kind switch
+        {
+            HitKind.Slice when slice != null => slice.Node,
+            HitKind.Center => _rootNode,
+            _ => null
+        };
+        if (target == null) return;
+
+        _hoveredNode = target;
+        HoveredNodeChanged?.Invoke(target);
+        InvalidateVisual();
+
+        var menu = NodeContextMenuFactory.Create(target, Actions);
+        menu.PlacementTarget = this;
+        menu.IsOpen = true;
+        e.Handled = true;
     }
 
     private static List<SunburstSlice> BuildSlices(DiskNode rootNode)
